@@ -12,11 +12,8 @@ import {
 } from "@/components/packing/option-card";
 import { WeatherCard } from "@/components/packing/weather-card";
 import { TripDatePicker } from "@/components/packing/trip-date-picker";
-import {
-  durationFromDayCount,
-  fetchWeatherForTrip,
-  manualSeasonSnapshot,
-} from "@/lib/weather";
+import { fetchWeatherForTrip } from "@/lib/weather-client";
+import { durationFromDayCount, manualSeasonSnapshot } from "@/lib/weather";
 import { getTripDayCount } from "@/lib/trip-dates";
 import type { Season, TripPreferences } from "@/types/packing";
 import {

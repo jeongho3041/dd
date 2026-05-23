@@ -1,8 +1,7 @@
-import { addDays, format, parseISO } from "date-fns";
+import { parseISO } from "date-fns";
 import { recommendOutfitForDay } from "@/lib/outfit";
 import {
   durationFromDayCount,
-  formatDateKey,
   getTripDateRange,
   getTripDayCount,
 } from "@/lib/trip-dates";
@@ -13,9 +12,7 @@ import type {
   WeatherSnapshot,
 } from "@/types/weather";
 
-const API_KEY = process.env.NEXT_PUBLIC_OPENWEATHER_API_KEY;
-
-interface GeoResult {
+export interface GeoResult {
   name: string;
   country: string;
   lat: number;
@@ -69,24 +66,7 @@ const MONTH_CLIMATE: Record<
   12: { tempMin: -1, tempMax: 5, condition: "snow", pop: 25 },
 };
 
-async function geocodeCity(city: string): Promise<GeoResult> {
-  const url = `https://api.openweathermap.org/geo/1.0/direct?q=${encodeURIComponent(city)}&limit=1&appid=${API_KEY}`;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error("도시를 찾을 수 없습니다.");
-  const data = await res.json();
-  if (!Array.isArray(data) || data.length === 0) {
-    throw new Error("도시를 찾을 수 없습니다. 영문 또는 한글 도시명을 입력해 주세요.");
-  }
-  const place = data[0];
-  return {
-    name: place.local_names?.ko ?? place.name,
-    country: place.country,
-    lat: place.lat,
-    lon: place.lon,
-  };
-}
-
-function buildForecastMap(
+export function buildForecastMap(
   list: {
     dt: number;
     main: { temp_min: number; temp_max: number; temp: number };
@@ -138,7 +118,7 @@ function buildForecastMap(
   return byDate;
 }
 
-function estimateDay(dateStr: string): ForecastDay {
+export function estimateDay(dateStr: string): ForecastDay {
   const month = parseISO(dateStr).getMonth() + 1;
   const c = MONTH_CLIMATE[month] ?? MONTH_CLIMATE[4];
   const day: ForecastDay = {
@@ -175,7 +155,7 @@ function buildTripForecast(
   });
 }
 
-function analyzeSnapshot(
+export function analyzeSnapshot(
   geo: GeoResult,
   current: {
     main: { temp: number; feels_like: number; humidity: number };
@@ -315,57 +295,6 @@ export function manualSeasonSnapshot(
     hot: season === "summer",
     strongUv: season === "summer",
   };
-}
-
-export async function fetchWeatherForTrip(
-  city: string,
-  startDate: string,
-  endDate: string
-): Promise<WeatherSnapshot> {
-  if (!API_KEY) {
-    throw new Error(
-      "API 키가 설정되지 않았습니다. .env.local에 NEXT_PUBLIC_OPENWEATHER_API_KEY를 추가해 주세요."
-    );
-  }
-
-  const geo = await geocodeCity(city.trim());
-  const tripDates = getTripDateRange(startDate, endDate);
-  const today = formatDateKey(new Date());
-  const forecastCutoff = formatDateKey(addDays(new Date(), 5));
-
-  const [currentRes, forecastRes] = await Promise.all([
-    fetch(
-      `https://api.openweathermap.org/data/2.5/weather?lat=${geo.lat}&lon=${geo.lon}&appid=${API_KEY}&units=metric&lang=kr`
-    ),
-    fetch(
-      `https://api.openweathermap.org/data/2.5/forecast?lat=${geo.lat}&lon=${geo.lon}&appid=${API_KEY}&units=metric&lang=kr`
-    ),
-  ]);
-
-  if (!currentRes.ok) throw new Error("현재 날씨를 가져오지 못했습니다.");
-  if (!forecastRes.ok) throw new Error("날씨 예보를 가져오지 못했습니다.");
-
-  const current = await currentRes.json();
-  const forecastData = await forecastRes.json();
-  const apiMap = buildForecastMap(forecastData.list ?? []);
-
-  const tripForecast = tripDates.map((date) => {
-    if (date >= today && date <= forecastCutoff && apiMap.has(date)) {
-      return { ...apiMap.get(date)!, estimated: false };
-    }
-    if (apiMap.has(date)) {
-      return { ...apiMap.get(date)!, estimated: false };
-    }
-    return estimateDay(date);
-  });
-
-  for (const day of tripForecast) {
-    if (!day.outfitRecommendation) {
-      day.outfitRecommendation = recommendOutfitForDay(day);
-    }
-  }
-
-  return analyzeSnapshot(geo, current, tripForecast, startDate, endDate);
 }
 
 export { durationFromDayCount };
